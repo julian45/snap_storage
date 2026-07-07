@@ -1,6 +1,8 @@
 import { assert, crypto, dirname, encodeHex, joinPath } from "./deps.ts";
 
-export type Content = Uint8Array | ReadableStream<Uint8Array>;
+export type Content =
+  | Uint8Array<ArrayBuffer>
+  | ReadableStream<Uint8Array<ArrayBuffer>>;
 
 /** Policy which is used to filter snapshots. */
 export interface Policy {
