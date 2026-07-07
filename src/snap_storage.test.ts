@@ -1,12 +1,7 @@
 import { assert, joinPath, resolve, toFileUrl } from "./deps.ts";
-import { assertEquals } from "https://deno.land/std@0.224.0/assert/assert_equals.ts";
-import { delay } from "https://deno.land/std@0.224.0/async/delay.ts";
-import {
-  afterAll,
-  beforeAll,
-  describe,
-  it,
-} from "https://deno.land/std@0.224.0/testing/bdd.ts";
+import { assertEquals } from "@std/assert";
+import { delay } from "@std/async";
+import { afterAll, beforeAll, describe, it } from "@std/testing/bdd";
 
 import { SnapStorage } from "./snap_storage.ts";
 import { now } from "./snapshot.ts";
