@@ -1,0 +1,23 @@
+{
+  "name": "snap_storage",
+  "version": "0.6.4",
+  "description": "Persistent storage mechanism for multiple snapshots of the content which is referenced by an URI",
+  "homepage": "https://github.com/kellnerd/snap_storage#readme",
+  "bugs": {
+    "url": "https://github.com/kellnerd/snap_storage/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kellnerd/snap_storage.git"
+  },
+  "license": "MIT",
+  "author": "David Kellner",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12"
+  }
+}

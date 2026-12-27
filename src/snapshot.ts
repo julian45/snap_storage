@@ -1,6 +1,14 @@
-import { assert, crypto, dirname, encodeHex, joinPath } from "./deps.ts";
+// import { crypto, encodeHex, joinPath } from "./deps.ts";
+import { createHash } from "node:crypto";
+import assert from "node:assert/strict";
+import { createWriteStream } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { Writable } from "node:stream";
 
-export type Content = Uint8Array | ReadableStream<Uint8Array>;
+export type Content =
+  | Uint8Array<ArrayBuffer>
+  | ReadableStream<Uint8Array<ArrayBuffer>>;
 
 /** Policy which is used to filter snapshots. */
 export interface Policy {
@@ -49,8 +57,14 @@ export function followsPolicy(snap: SnapMeta, policy: Policy) {
 
 /** Calculates a hash over the given content. */
 export async function hash(content: Content): Promise<string> {
-  const contentHash = await crypto.subtle.digest("SHA-256", content);
-  return encodeHex(contentHash);
+  //const contentHash = await crypto.subtle.digest("SHA-256", content);
+  const contentHash = createHash("sha256");
+  if (content instanceof ReadableStream) {
+    for await (const part of content) contentHash.update(part);
+  } else {
+    contentHash.update(content);
+  }
+  return contentHash.digest("hex");
 }
 
 export const hashLength = 64;
@@ -60,7 +74,7 @@ export function snapPath(basePath: string, contentHash: string): string {
   assert(contentHash.length === hashLength);
   const dirNameLength = 2;
 
-  return joinPath(
+  return join(
     basePath,
     "snaps",
     contentHash.slice(0, dirNameLength),
@@ -95,15 +109,13 @@ export async function writeSnap(
       await content.cancel();
     }
   } else {
-    await Deno.mkdir(dirname(path), { recursive: true });
+    await mkdir(dirname(path), { recursive: true });
 
-    const snapFile = await Deno.create(path);
     if (content instanceof ReadableStream) {
-      await content.pipeTo(snapFile.writable);
+      await content.pipeTo(Writable.toWeb(createWriteStream(path)));
       // snapFile closes automatically when the end of the stream has been reached
     } else {
-      await snapFile.write(content);
-      snapFile.close();
+      await writeFile(path, content);
     }
   }
 
