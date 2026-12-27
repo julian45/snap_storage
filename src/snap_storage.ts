@@ -1,10 +1,6 @@
-import {
-  DB,
-  joinPath,
-  type PreparedQuery,
-  type Row,
-  type RowObject,
-} from "./deps.ts";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { DatabaseSync, type StatementSync } from "node:sqlite";
 import { ResponseError } from "./error.ts";
 import {
   type Content,
@@ -45,14 +41,11 @@ export interface CacheOptions {
  * will be deduplicated automatically using a hash function.
  */
 export class SnapStorage {
-  #db: DB;
-  #createUriQuery: PreparedQuery<[number], RowObject, [string]>;
-  #createSnapQuery: PreparedQuery<Row, RowObject, [number, number, string]>;
-  #latestSnapQuery: PreparedQuery<
-    [number, string],
-    { timestamp: number; content_hash: string },
-    [string, number]
-  >;
+  readonly directory: string;
+  #db: DatabaseSync;
+  #createUriQuery: StatementSync;
+  #createSnapQuery: StatementSync;
+  #latestSnapQuery: StatementSync;
 
   /**
    * Opens or creates a snapshot storage using the given data directory.
@@ -60,31 +53,33 @@ export class SnapStorage {
    * If no directory is specified, the current working directory will be used
    * to create a `snaps.db` database file and a `snaps/` data folder.
    */
-  constructor(readonly directory = ".") {
-    this.#db = new DB(joinPath(directory, "snaps.db"));
-    this.#db.execute(`CREATE TABLE IF NOT EXISTS uri (
+  constructor(directory = ".") {
+    this.directory = directory;
+    this.#db = new DatabaseSync(join(directory, "snaps.db"));
+    //this.#db = new DB(joinPath(directory, "snaps.db"));
+    this.#db.exec(`CREATE TABLE IF NOT EXISTS uri (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       value TEXT UNIQUE
     )`);
-    this.#db.execute(`CREATE TABLE IF NOT EXISTS snap (
+    this.#db.exec(`CREATE TABLE IF NOT EXISTS snap (
       uri_id INTEGER REFERENCES uri ON DELETE CASCADE,
       timestamp INTEGER NOT NULL,
       content_hash CHAR(${hashLength}) NOT NULL
     )`);
     // Optimize lookups of latest snapshot by `uri_id`.
-    this.#db.execute(`CREATE INDEX IF NOT EXISTS idx_snap_uri_id_timestamp
+    this.#db.exec(`CREATE INDEX IF NOT EXISTS idx_snap_uri_id_timestamp
       ON snap (uri_id, timestamp DESC)`);
 
     // We have to perform an "update" on conflicts, otherwise no ID is returned.
-    this.#createUriQuery = this.#db.prepareQuery(
+    this.#createUriQuery = this.#db.prepare(
       `INSERT INTO uri (value) VALUES (?)
         ON CONFLICT DO UPDATE SET value = uri.value
         RETURNING id`,
     );
-    this.#createSnapQuery = this.#db.prepareQuery(
+    this.#createSnapQuery = this.#db.prepare(
       `INSERT INTO snap (uri_id, timestamp, content_hash) VALUES (?, ?, ?)`,
     );
-    this.#latestSnapQuery = this.#db.prepareQuery(
+    this.#latestSnapQuery = this.#db.prepare(
       `SELECT timestamp, content_hash FROM snap
         JOIN uri ON snap.uri_id = uri.id
         WHERE uri.value = ? AND timestamp <= ?
@@ -100,7 +95,7 @@ export class SnapStorage {
   async cache(
     url: string | URL,
     {
-      fetch = self.fetch,
+      fetch = globalThis.fetch,
       requestInit,
       responseMutator,
       policy = {},
@@ -112,7 +107,7 @@ export class SnapStorage {
     let snap = this.getLatestSnap(url, policy.maxTimestamp);
 
     if (snap && followsPolicy(snap, policy)) {
-      const data = await Deno.readFile(snap.path);
+      const data = await readFile(snap.path);
       response = new Response(data);
     } else {
       response = await fetch(url, requestInit);
@@ -140,8 +135,8 @@ export class SnapStorage {
     options: WriteOptions = {},
   ): Promise<SnapMeta> {
     const snap = await writeSnap(this.directory, content, options);
-    const [uriId] = this.#createUriQuery.first([uri])!;
-    this.#createSnapQuery.execute([uriId, snap.timestamp, snap.contentHash]);
+    const row = this.#createUriQuery.get(uri) as { id: number };
+    this.#createSnapQuery.run(row.id, snap.timestamp, snap.contentHash);
 
     return snap;
   }
@@ -153,15 +148,15 @@ export class SnapStorage {
    * time will be queried, otherwise the current time will be used as a limit.
    */
   getLatestSnap(uri: string, maxTimestamp?: number): SnapMeta | undefined {
-    const snap = this.#latestSnapQuery.first([uri, maxTimestamp ?? now()]);
+    const snap = this.#latestSnapQuery.get(uri, maxTimestamp ?? now()) as
+      | { timestamp: number; content_hash: string }
+      | undefined;
     if (!snap) return;
 
-    const [timestamp, contentHash] = snap;
-
     return {
-      timestamp,
-      contentHash,
-      path: snapPath(this.directory, contentHash),
+      timestamp: snap.timestamp,
+      contentHash: snap.content_hash,
+      path: snapPath(this.directory, snap.content_hash),
     };
   }
 
@@ -184,7 +179,7 @@ export class SnapStorage {
     const snap = this.getSnap(uri, policy);
     if (!snap) throw new Error(`No matching snapshot found for '${uri}'`);
 
-    const data = await Deno.readTextFile(snap.path);
+    const data = await readFile(snap.path, "utf8");
     try {
       return { ...snap, content: JSON.parse(data) };
     } catch (error) {
@@ -197,6 +192,6 @@ export class SnapStorage {
    * This must be called after usage to avoid leaking open file descriptors.
    */
   close() {
-    this.#db.close(true);
+    this.#db.close();
   }
 }
