@@ -13,11 +13,16 @@
   "license": "MIT",
   "author": "David Kellner",
   "type": "module",
-  "main": "index.js",
+  "exports": "./mod.ts",
+  "engines": {
+    "node": ">=26.6.12"
+  },
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "@types/node": "^26.6.12"
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
   }
 }

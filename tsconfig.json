@@ -7,11 +7,14 @@
     "types": ["node"],
     "strict": true,
     "skipLibCheck": true,
+    // in case of publication: "noEmit": false,
+    // in case of publication: "outdir": dist,
+    // in case of publication: "declaration": true,
     "noEmit": true,
     "allowImportingTsExtensions": true,
     "rewriteRelativeImportExtensions": true,
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true
   },
-  "include": ["src/**/*.ts"]
+  "include": ["mod.ts", "src/**/*.ts"]
 }
