@@ -2,3 +2,4 @@ test_data/
 
 deno.lock
 node_modules/
+dist/
